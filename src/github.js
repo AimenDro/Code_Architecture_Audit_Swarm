@@ -16,6 +16,26 @@ function getOctokit(installationId) {
   });
 }
 
+// Build a readable diff string from the files changed in a PR.
+// Pure function: no network access, easy to test offline.
+function buildDiff(files) {
+  return files
+    .filter((f) => f.patch) // skip binary files
+    .map((f) => `### File: ${f.filename}\n${f.patch}`)
+    .join("\n\n");
+}
+
+// Format the AI's review comments for GitHub's Review API.
+// Pure function: no network access, easy to test offline.
+function formatReviewComments(comments) {
+  return comments.map((c) => ({
+    path: c.file, // which file
+    line: c.line, // which line number
+    body: `🤖 **AI Review**\n\n**Issue:** ${c.issue}\n\n**Suggestion:** ${c.suggestion}`,
+    side: "RIGHT", // RIGHT = new version of the file
+  }));
+}
+
 // Fetch all changed files and their diffs for a pull request
 async function getPRDiff({ owner, repo, pullNumber, installationId }) {
   const octokit = getOctokit(installationId);
@@ -26,13 +46,7 @@ async function getPRDiff({ owner, repo, pullNumber, installationId }) {
     pull_number: pullNumber,
   });
 
-  // Build a readable diff string: filename + patch (the actual code changes)
-  const diff = files
-    .filter((f) => f.patch) // skip binary files
-    .map((f) => `### File: ${f.filename}\n${f.patch}`)
-    .join("\n\n");
-
-  return diff;
+  return buildDiff(files);
 }
 
 // Post the AI's review comments as an inline GitHub Pull Request Review
@@ -46,22 +60,14 @@ async function postReviewComments({
 }) {
   const octokit = getOctokit(installationId);
 
-  // Format comments for GitHub's Review API
-  const reviewComments = comments.map((c) => ({
-    path: c.file,       // which file
-    line: c.line,       // which line number
-    body: `🤖 **AI Review**\n\n**Issue:** ${c.issue}\n\n**Suggestion:** ${c.suggestion}`,
-    side: "RIGHT",      // RIGHT = new version of the file
-  }));
-
   await octokit.pulls.createReview({
     owner,
     repo,
     pull_number: pullNumber,
     commit_id: commitSha,
-    event: "COMMENT",   // post comments without approving/rejecting
-    comments: reviewComments,
+    event: "COMMENT", // post comments without approving/rejecting
+    comments: formatReviewComments(comments),
   });
 }
 
-module.exports = { getPRDiff, postReviewComments };
+module.exports = { getPRDiff, postReviewComments, buildDiff, formatReviewComments };

@@ -37,6 +37,12 @@ async function getAIReview(diff) {
 
   const raw = response.choices[0].message.content.trim();
 
+  return parseReviewResponse(raw);
+}
+
+// Clean and validate the AI's raw reply into a list of review comments.
+// Pure function: no network access, easy to test offline.
+function parseReviewResponse(raw) {
   // Safely parse the JSON — GPT occasionally wraps it in backticks
   const cleaned = raw.replace(/```json|```/g, "").trim();
 
@@ -59,4 +65,4 @@ async function getAIReview(diff) {
   );
 }
 
-module.exports = { getAIReview };
+module.exports = { getAIReview, parseReviewResponse };
