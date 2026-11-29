@@ -11,7 +11,12 @@ function verifySignature(req) {
   hmac.update(req.rawBody);
   const digest = "sha256=" + hmac.digest("hex");
 
-  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(digest));
+  // timingSafeEqual throws if the buffers differ in length, so a
+  // malformed/short signature must be rejected before comparing.
+  const sigBuf = Buffer.from(signature);
+  const digestBuf = Buffer.from(digest);
+  if (sigBuf.length !== digestBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, digestBuf);
 }
 
 async function handleWebhook(req, res) {
