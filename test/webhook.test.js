@@ -7,7 +7,7 @@ const crypto = require("crypto");
 process.env.GITHUB_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.OPENAI_API_KEY = "test-key";
 
-const { verifySignature } = require("../src/webhook");
+const { verifySignature, handleWebhook } = require("../src/webhook");
 
 const RAW_BODY = Buffer.from(JSON.stringify({ action: "opened" }));
 
@@ -53,5 +53,65 @@ describe("verifySignature", () => {
   test("signature for a different body fails", () => {
     const otherBody = Buffer.from(JSON.stringify({ action: "closed" }));
     assert.equal(verifySignature(makeReq(sign(otherBody))), false);
+  });
+});
+
+describe("handleWebhook ping", () => {
+  // Minimal fake response object that records what the handler replies.
+  function makeRes() {
+    const res = { statusCode: null, body: null };
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.send = (body) => {
+      res.body = body;
+      return res;
+    };
+    return res;
+  }
+
+  function makePingReq(secret) {
+    const body = Buffer.from(
+      JSON.stringify({ zen: "Keep it logically awesome.", hook_id: 123456 })
+    );
+    return {
+      headers: {
+        "x-hub-signature-256": sign(body, secret),
+        "x-github-event": "ping",
+      },
+      rawBody: body,
+      body: JSON.parse(body.toString()),
+    };
+  }
+
+  test("signed ping is answered 200 pong", async () => {
+    const res = makeRes();
+    await handleWebhook(makePingReq(process.env.GITHUB_WEBHOOK_SECRET), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body, "pong");
+  });
+
+  test("ping with a bad signature is rejected 401", async () => {
+    const res = makeRes();
+    await handleWebhook(makePingReq("a-different-secret"), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body, "Unauthorized");
+  });
+
+  test("other non-PR events are still ignored, not reviewed", async () => {
+    const body = Buffer.from(JSON.stringify({ action: "opened" }));
+    const req = {
+      headers: {
+        "x-hub-signature-256": sign(body),
+        "x-github-event": "issues",
+      },
+      rawBody: body,
+      body: JSON.parse(body.toString()),
+    };
+    const res = makeRes();
+    await handleWebhook(req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body, "Event ignored");
   });
 });
