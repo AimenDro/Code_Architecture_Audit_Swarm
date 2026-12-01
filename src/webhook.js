@@ -29,7 +29,16 @@ async function handleWebhook(req, res) {
   const event = req.headers["x-github-event"];
   const payload = req.body;
 
-  // 2. Only act on pull_request events that are opened or updated
+  // 2. Answer GitHub's ping — sent when the webhook is first saved in the
+  // App settings, to confirm the endpoint is reachable. It is verified
+  // above like any other event, then answered with a plain "pong" and
+  // logged, so a successful handshake is visible in the server logs.
+  if (event === "ping") {
+    console.log(`GitHub ping received (hook ${payload.hook_id}) — ${payload.zen}`);
+    return res.status(200).send("pong");
+  }
+
+  // 3. Only act on pull_request events that are opened or updated
   if (
     event !== "pull_request" ||
     !["opened", "synchronize"].includes(payload.action)
@@ -44,11 +53,11 @@ async function handleWebhook(req, res) {
 
   console.log(`PR #${number} ${payload.action} in ${owner}/${repo}`);
 
-  // 3. Respond immediately so GitHub doesn't time out (must reply within 10s)
+  // 4. Respond immediately so GitHub doesn't time out (must reply within 10s)
   res.status(200).send("Review in progress");
 
   try {
-    // 4. Fetch the changed files and their diffs
+    // 5. Fetch the changed files and their diffs
     const diff = await getPRDiff({ owner, repo, pullNumber: number, installationId });
 
     if (!diff || diff.trim() === "") {
@@ -56,7 +65,7 @@ async function handleWebhook(req, res) {
       return;
     }
 
-    // 5. Send the diff to OpenAI and get structured review comments
+    // 6. Send the diff to OpenAI and get structured review comments
     const comments = await getAIReview(diff);
 
     if (!comments || comments.length === 0) {
@@ -64,7 +73,7 @@ async function handleWebhook(req, res) {
       return;
     }
 
-    // 6. Post each comment inline on the PR
+    // 7. Post each comment inline on the PR
     await postReviewComments({
       owner,
       repo,
