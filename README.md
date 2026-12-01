@@ -141,6 +141,7 @@ A full before/after example — vulnerable code, the exact inline comments, and 
 | --- | --- |
 | `401 Unauthorized` in GitHub's webhook deliveries | The webhook secret in `.env` (`GITHUB_WEBHOOK_SECRET`) does not match the secret in the GitHub App settings. Copy it again exactly, restart the server, and use **Redeliver** in GitHub → App settings → Advanced → Recent Deliveries. |
 | Webhook delivered but no comments appear | Check the server logs. The bot only acts on `pull_request` events with action `opened` or `synchronize`; anything else is logged as `Event ignored`. Also check that the App is installed on the repository. |
+| GitHub sends a `ping` when the webhook is saved | That is the handshake, not an error: the bot verifies the signature, answers `200 pong`, and logs `GitHub ping received`. If the ping delivery shows `401`, the webhook secret is wrong — see the first row. |
 | `No diff found — skipping review` | The PR has no text changes (e.g. binary-only changes). Nothing to review. |
 | `Failed to parse AI response as JSON` | GPT-4o returned something that is not valid JSON. The bot logs the raw response and skips posting — it never posts a broken comment. Retry by pushing a new commit to the PR. |
 | `No issues found by AI — PR looks good!` | GPT-4o returned an empty array. That is a pass, not an error. |
